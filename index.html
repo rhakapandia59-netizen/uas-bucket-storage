@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bucket Storage - Cloud Computing UAS</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --primary: #0f766e;
@@ -90,7 +91,7 @@
     th { background: #f9fafb; font-weight: 600; color: var(--text-muted); font-size: 0.8rem; }
     tr:last-child td { border-bottom: none; }
     tr:hover td { background: #f9fafb; }
-    .item-name { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500; }
+    .item-name { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500; color: inherit; text-decoration: none; }
     .item-name:hover { color: var(--primary); }
     .badge {
       font-size: 0.72rem; padding: 2px 6px; border-radius: 4px;
@@ -101,6 +102,7 @@
     }
     .btn-del-small:hover { text-decoration: underline; }
     .hidden { display: none; }
+    .status-bar { font-size: 0.78rem; color: var(--primary); margin-bottom: 8px; min-height: 16px; }
   </style>
 </head>
 <body>
@@ -110,7 +112,7 @@
     <div class="brand">Bucket Storage</div>
     <button class="btn-create-bucket" onclick="createBucket()">Buat bucket</button>
     <div class="bucket-list" id="bucketList"></div>
-    <div class="storage-summary" id="storageSummary">Total terpakai: 0 B di 0 bucket</div>
+    <div class="storage-summary" id="storageSummary">Memuat data cloud...</div>
   </aside>
 
   <!-- Main -->
@@ -126,123 +128,90 @@
       </div>
     </div>
 
+    <div class="status-bar" id="statusBar"></div>
+
     <div class="dropzone" id="dropzone">
       Seret file ke sini untuk mengunggah ke <strong id="dropTargetLabel">bucket/</strong> (PDF, DOCX, XLSX, JPG)
     </div>
 
-    <div class="content-box" id="contentBox"></div>
+    <div class="content-box" id="contentBox">
+      <div class="empty-state">Menghubungkan ke Supabase Cloud...</div>
+    </div>
   </main>
 
   <script>
-    const DEFAULT_BUCKETS = {
-      "bucket-akademik": {
-        "Data Mahasiswa": {
-          "Data_Mahasiswa_SI_2026.xlsx": { __type: "file", size: 48210, ext: "XLSX", date: "17 Des 2026" }
-        },
-        "Data Nilai": {
-          "Rekap_Nilai_UAS_Cloud_Computing.xlsx": { __type: "file", size: 35840, ext: "XLSX", date: "17 Des 2026" }
-        },
-        "Kartu_Rencana_Studi": {
-          "KRS_Semester_Gasal_2026.pdf": { __type: "file", size: 124500, ext: "PDF", date: "17 Des 2026" }
-        },
-        "Transkrip_Nilai": {}
-      },
-      "bucket-dosen": {
-        "Data Dosen": {
-          "Daftar_Dosen_Pengampu_2026.pdf": { __type: "file", size: 92160, ext: "PDF", date: "17 Des 2026" }
-        },
-        "RPS": {
-          "RPS_Cloud_Computing_SI.docx": { __type: "file", size: 64512, ext: "DOCX", date: "17 Des 2026" }
-        },
-        "Materi_Pengajaran": {
-          "Jadwal_Mengajar_Dosen.xlsx": { __type: "file", size: 28672, ext: "XLSX", date: "17 Des 2026" }
-        }
-      },
-      "bucket-materi": {
-        "Modul_Kuliah": {
-          "Modul_Pertemuan_1_Pengantar_Cloud.pdf": { __type: "file", size: 245760, ext: "PDF", date: "17 Des 2026" },
-          "Panduan_Praktikum_Cloud.docx": { __type: "file", size: 81920, ext: "DOCX", date: "17 Des 2026" }
-        },
-        "Slide_Presentasi": {
-          "Slide_Bucket_Storage_Architecture.pdf": { __type: "file", size: 184320, ext: "PDF", date: "17 Des 2026" }
-        }
-      },
-      "bucket-administrasi": {
-        "Surat_Menyurat": {
-          "Surat_Edaran_UAS_2026.pdf": { __type: "file", size: 76800, ext: "PDF", date: "17 Des 2026" },
-          "Foto_Dokumentasi_Ujian.jpg": { __type: "file", size: 153600, ext: "JPG", date: "17 Des 2026" }
-        },
-        "Jadwal_Kuliah": {
-          "Jadwal_UAS_Sistem_Informasi.xlsx": { __type: "file", size: 40960, ext: "XLSX", date: "17 Des 2026" }
-        }
-      },
-      "bucket-arsip": {
-        "Arsip_2025": {
-          "Arsip_Nilai_2025.xlsx": { __type: "file", size: 51200, ext: "XLSX", date: "17 Des 2026" }
-        },
-        "Arsip_2026": {
-          "Berita_Acara_Ujian_2026.docx": { __type: "file", size: 46080, ext: "DOCX", date: "17 Des 2026" },
-          "SK_Akademik_2026.pdf": { __type: "file", size: 112640, ext: "PDF", date: "17 Des 2026" }
-        }
-      }
-    };
+    const SUPABASE_URL = "https://wtvqnpfjjslqitoqoyzg.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_A_gHYR9q3lmpdDjJ4gyEzg_9RlSbeyj";
+    const STORAGE_BUCKET = "uas-files";
 
-    const STORAGE_KEY = "cloud_bucket_storage_uas_v2";
-    let data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || DEFAULT_BUCKETS;
-    let currentBucket = Object.keys(data)[0] || null;
-    let currentPath = [];
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    function saveData() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    let buckets = [];
+    let items = [];
+    let currentBucket = null;
+    let currentPath = []; // array of folder names
+
+    function setStatus(msg) {
+      document.getElementById("statusBar").textContent = msg;
     }
 
     function formatBytes(bytes) {
-      if (bytes === 0) return "0 B";
+      if (!bytes || bytes === 0) return "0 B";
       const k = 1024;
       const sizes = ["B", "KB", "MB", "GB"];
       const i = Math.floor(Math.log(bytes) / Math.log(k));
       return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
     }
 
-    function countFilesAndSize(obj) {
-      let count = 0, size = 0;
-      for (const key in obj) {
-        if (obj[key] && obj[key].__type === "file") {
-          count++;
-          size += obj[key].size || 0;
-        } else {
-          const sub = countFilesAndSize(obj[key]);
-          count += sub.count;
-          size += sub.size;
-        }
-      }
-      return { count, size };
+    function formatDate(iso) {
+      if (!iso) return "-";
+      return new Date(iso).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
     }
 
-    function getCurrentNode() {
-      if (!currentBucket || !data[currentBucket]) return null;
-      let node = data[currentBucket];
-      for (const folder of currentPath) {
-        if (!node[folder]) return null;
-        node = node[folder];
+    function getCurrentPathString() {
+      return currentPath.join("/");
+    }
+
+    async function loadAllData() {
+      setStatus("Sinkronisasi dengan cloud...");
+      const [bRes, iRes] = await Promise.all([
+        sb.from("cloud_buckets").select("*").order("created_at", { ascending: true }),
+        sb.from("cloud_items").select("*").order("created_at", { ascending: true })
+      ]);
+
+      if (bRes.error || iRes.error) {
+        console.error(bRes.error || iRes.error);
+        setStatus("Gagal memuat data dari Supabase. Cek tabel & RLS policy.");
+        return;
       }
-      return node;
+
+      buckets = bRes.data || [];
+      items = iRes.data || [];
+
+      if (!currentBucket || !buckets.find(b => b.name === currentBucket)) {
+        currentBucket = buckets.length ? buckets[0].name : null;
+        currentPath = [];
+      }
+
+      setStatus("");
+      renderAll();
     }
 
     function renderSidebar() {
       const list = document.getElementById("bucketList");
       list.innerHTML = "";
       let totalSize = 0;
-      const bucketNames = Object.keys(data);
 
-      bucketNames.forEach(name => {
-        const stats = countFilesAndSize(data[name]);
-        totalSize += stats.size;
+      buckets.forEach(b => {
+        const bFiles = items.filter(it => it.bucket_name === b.name && it.item_type === "file");
+        const bSize = bFiles.reduce((acc, f) => acc + (Number(f.size) || 0), 0);
+        totalSize += bSize;
+
         const div = document.createElement("div");
-        div.className = "bucket-item" + (name === currentBucket ? " active" : "");
-        div.innerHTML = `<span>${name}</span><span class="bucket-count">${stats.count}</span>`;
+        div.className = "bucket-item" + (b.name === currentBucket ? " active" : "");
+        div.innerHTML = `<span>${b.name}</span><span class="bucket-count">${bFiles.length}</span>`;
         div.onclick = () => {
-          currentBucket = name;
+          currentBucket = b.name;
           currentPath = [];
           document.getElementById("searchInput").value = "";
           renderAll();
@@ -251,7 +220,7 @@
       });
 
       document.getElementById("storageSummary").textContent =
-        `Total terpakai: ${formatBytes(totalSize)} di ${bucketNames.length} bucket`;
+        `Total terpakai: ${formatBytes(totalSize)} di ${buckets.length} bucket`;
     }
 
     function renderBreadcrumb() {
@@ -276,19 +245,6 @@
       renderAll();
     }
 
-    function searchRecursive(node, query, pathPrefix, results) {
-      for (const name in node) {
-        const item = node[name];
-        const fullPath = pathPrefix ? `${pathPrefix}/${name}` : name;
-        if (name.toLowerCase().includes(query)) {
-          results.push({ name, fullPath, item });
-        }
-        if (!(item && item.__type === "file")) {
-          searchRecursive(item, query, fullPath, results);
-        }
-      }
-    }
-
     function renderContent() {
       const box = document.getElementById("contentBox");
       if (!currentBucket) {
@@ -298,24 +254,30 @@
 
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
 
+      // Mode Pencarian
       if (query) {
-        const results = [];
-        searchRecursive(data[currentBucket], query, "", results);
+        const results = items.filter(it =>
+          it.bucket_name === currentBucket &&
+          it.name.toLowerCase().includes(query)
+        );
         if (results.length === 0) {
           box.innerHTML = `<div class="empty-state">Tidak ditemukan file atau folder dengan kata kunci "<strong>${query}</strong>".</div>`;
           return;
         }
-        let rows = results.map(r => {
-          const isFile = r.item && r.item.__type === "file";
+        const rows = results.map(r => {
+          const isFile = r.item_type === "file";
           const icon = isFile ? "📄" : "📁";
-          const typeLabel = isFile ? `<span class="badge">${r.item.ext || 'FILE'}</span>` : `<span class="badge">Folder</span>`;
-          const sizeLabel = isFile ? formatBytes(r.item.size) : "-";
+          const fullPath = r.path ? `${r.path}/${r.name}` : r.name;
+          const nameHtml = isFile && r.file_url
+            ? `<a class="item-name" href="${r.file_url}" target="_blank">${icon} ${fullPath}</a>`
+            : `<div class="item-name">${icon} ${fullPath}</div>`;
+          const badge = isFile ? `<span class="badge">${r.ext || "FILE"}</span>` : `<span class="badge">Folder</span>`;
           return `
             <tr>
-              <td><div class="item-name">${icon} ${r.fullPath}</div></td>
-              <td>${typeLabel}</td>
-              <td>${sizeLabel}</td>
-              <td>${isFile ? r.item.date : "-"}</td>
+              <td>${nameHtml}</td>
+              <td>${badge}</td>
+              <td>${isFile ? formatBytes(r.size) : "-"}</td>
+              <td>${formatDate(r.created_at)}</td>
             </tr>`;
         }).join("");
         box.innerHTML = `
@@ -326,36 +288,43 @@
         return;
       }
 
-      const node = getCurrentNode();
-      const keys = Object.keys(node || {});
-      if (keys.length === 0) {
+      // Mode Normal (Folder Saat Ini)
+      const pathStr = getCurrentPathString();
+      const currentItems = items.filter(it =>
+        it.bucket_name === currentBucket && (it.path || "") === pathStr
+      );
+
+      if (currentItems.length === 0) {
         box.innerHTML = `<div class="empty-state">Folder ini kosong. Unggah file atau buat folder baru.</div>`;
         return;
       }
 
-      keys.sort((a, b) => {
-        const aFile = node[a] && node[a].__type === "file";
-        const bFile = node[b] && node[b].__type === "file";
-        if (aFile !== bFile) return aFile ? 1 : -1;
-        return a.localeCompare(b);
+      currentItems.sort((a, b) => {
+        if (a.item_type !== b.item_type) return a.item_type === "folder" ? -1 : 1;
+        return a.name.localeCompare(b.name);
       });
 
-      let rows = keys.map(name => {
-        const item = node[name];
-        const isFile = item && item.__type === "file";
+      const rows = currentItems.map(item => {
+        const isFile = item.item_type === "file";
         const icon = isFile ? "📄" : "📁";
-        const ext = isFile ? `<span class="badge">${item.ext}</span>` : `<span class="badge">Folder</span>`;
-        const size = isFile ? formatBytes(item.size) : "-";
-        const date = isFile ? item.date : "-";
-        const clickAction = isFile ? "" : `onclick="openFolder('${name.replace(/'/g, "\\'")}')"`;
+        const badge = isFile ? `<span class="badge">${item.ext || "FILE"}</span>` : `<span class="badge">Folder</span>`;
+        let nameHtml;
+        if (isFile) {
+          nameHtml = item.file_url
+            ? `<a class="item-name" href="${item.file_url}" target="_blank">${icon} ${item.name}</a>`
+            : `<div class="item-name">${icon} ${item.name}</div>`;
+        } else {
+          const safeName = item.name.replace(/'/g, "\\'");
+          nameHtml = `<div class="item-name" onclick="openFolder('${safeName}')">${icon} ${item.name}</div>`;
+        }
         return `
           <tr>
-            <td><div class="item-name" ${clickAction}>${icon} ${name}</div></td>
-            <td>${ext}</td>
-            <td>${size}</td>
-            <td>${date}</td>
+            <td>${nameHtml}</td>
+            <td>${badge}</td>
+            <td>${isFile ? formatBytes(item.size) : "-"}</td>
+            <td>${formatDate(item.created_at)}</td>
             <td style="text-align:right">
-              <button class="btn-del-small" onclick="deleteItem('${name.replace(/'/g, "\\'")}')">Hapus</button>
+              <button class="btn-del-small" onclick="deleteItem('${item.id}', '${item.name.replace(/'/g, "\\'")}', '${item.item_type}')">Hapus</button>
             </td>
           </tr>`;
       }).join("");
@@ -373,38 +342,60 @@
       renderContent();
     }
 
-    function createBucket() {
+    async function createBucket() {
       const name = prompt("Masukkan nama bucket baru (contoh: bucket-keuangan):");
       if (!name) return;
       const clean = name.trim().toLowerCase().replace(/\s+/g, "-");
-      if (data[clean]) return alert("Bucket dengan nama tersebut sudah ada!");
-      data[clean] = {};
+      if (buckets.find(b => b.name === clean)) return alert("Bucket dengan nama tersebut sudah ada!");
+
+      setStatus("Membuat bucket...");
+      const { error } = await sb.from("cloud_buckets").insert([{ name: clean }]);
+      if (error) {
+        alert("Gagal membuat bucket: " + error.message);
+        setStatus("");
+        return;
+      }
       currentBucket = clean;
       currentPath = [];
-      saveData();
-      renderAll();
+      await loadAllData();
     }
 
-    function deleteBucket() {
+    async function deleteBucket() {
       if (!currentBucket) return;
       if (!confirm(`Yakin ingin menghapus "${currentBucket}" beserta seluruh isinya?`)) return;
-      delete data[currentBucket];
-      currentBucket = Object.keys(data)[0] || null;
+
+      setStatus("Menghapus bucket...");
+      const { error } = await sb.from("cloud_buckets").delete().eq("name", currentBucket);
+      if (error) {
+        alert("Gagal menghapus bucket: " + error.message);
+        setStatus("");
+        return;
+      }
+      currentBucket = null;
       currentPath = [];
-      saveData();
-      renderAll();
+      await loadAllData();
     }
 
-    function createFolder() {
+    async function createFolder() {
       if (!currentBucket) return alert("Pilih atau buat bucket terlebih dahulu!");
       const name = prompt("Masukkan nama folder baru:");
       if (!name) return;
       const clean = name.trim();
-      const node = getCurrentNode();
-      if (node[clean]) return alert("Folder atau file dengan nama tersebut sudah ada!");
-      node[clean] = {};
-      saveData();
-      renderAll();
+      const pathStr = getCurrentPathString();
+
+      setStatus("Membuat folder...");
+      const { error } = await sb.from("cloud_items").insert([{
+        bucket_name: currentBucket,
+        path: pathStr,
+        name: clean,
+        item_type: "folder"
+      }]);
+      if (error) {
+        alert("Gagal membuat folder: " + error.message);
+        setStatus("");
+        return;
+      }
+      await loadAllData();
     }
 
     function openFolder(name) {
@@ -412,34 +403,57 @@
       renderAll();
     }
 
-    function deleteItem(name) {
+    async function deleteItem(id, name, type) {
       if (!confirm(`Hapus "${name}"?`)) return;
-      const node = getCurrentNode();
-      delete node[name];
-      saveData();
-      renderAll();
+      setStatus("Menghapus item...");
+      const { error } = await sb.from("cloud_items").delete().eq("id", id);
+      if (error) {
+        alert("Gagal menghapus: " + error.message);
+        setStatus("");
+        return;
+      }
+      await loadAllData();
     }
 
-    function handleFiles(fileList) {
+    async function handleFiles(fileList) {
       if (!currentBucket) return alert("Pilih atau buat bucket terlebih dahulu!");
-      const node = getCurrentNode();
-      const now = new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
+      if (!fileList || fileList.length === 0) return;
 
-      Array.from(fileList).forEach(file => {
+      const pathStr = getCurrentPathString();
+      setStatus(`Mengunggah ${fileList.length} file ke cloud...`);
+
+      for (const file of Array.from(fileList)) {
         const ext = file.name.split(".").pop().toUpperCase();
-        node[file.name] = {
-          __type: "file",
-          size: file.size,
+        const storagePath = `${currentBucket}/${pathStr ? pathStr + "/" : ""}${Date.now()}_${file.name}`;
+        let fileUrl = null;
+
+        // Coba upload ke Supabase Storage (bucket: uas-files)
+        const { error: upErr } = await sb.storage.from(STORAGE_BUCKET).upload(storagePath, file, { upsert: true });
+        if (!upErr) {
+          const { data: pub } = sb.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
+          fileUrl = pub.publicUrl;
+        }
+
+        const { error: dbErr } = await sb.from("cloud_items").insert([{
+          bucket_name: currentBucket,
+          path: pathStr,
+          name: file.name,
+          item_type: "file",
           ext: ext,
-          date: now
-        };
-      });
+          size: file.size,
+          file_url: fileUrl
+        }]);
+
+        if (dbErr) {
+          alert(`Gagal menyimpan "${file.name}": ` + dbErr.message);
+        }
+      }
 
       document.getElementById("fileInput").value = "";
-      saveData();
-      renderAll();
+      await loadAllData();
     }
 
+    // Drag & Drop
     const dropzone = document.getElementById("dropzone");
     ["dragenter", "dragover"].forEach(evt => {
       dropzone.addEventListener(evt, e => {
@@ -457,7 +471,8 @@
       handleFiles(e.dataTransfer.files);
     });
 
-    renderAll();
+    // Init
+    loadAllData();
   </script>
 </body>
 </html>
