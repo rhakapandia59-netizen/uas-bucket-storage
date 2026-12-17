@@ -136,34 +136,61 @@
   <script>
     const DEFAULT_BUCKETS = {
       "bucket-akademik": {
-        "Data Mahasiswa": {},
-        "Data Nilai": {},
-        "Kartu_Rencana_Studi": {},
+        "Data Mahasiswa": {
+          "Data_Mahasiswa_SI_2026.xlsx": { __type: "file", size: 48210, ext: "XLSX", date: "17 Des 2026" }
+        },
+        "Data Nilai": {
+          "Rekap_Nilai_UAS_Cloud_Computing.xlsx": { __type: "file", size: 35840, ext: "XLSX", date: "17 Des 2026" }
+        },
+        "Kartu_Rencana_Studi": {
+          "KRS_Semester_Gasal_2026.pdf": { __type: "file", size: 124500, ext: "PDF", date: "17 Des 2026" }
+        },
         "Transkrip_Nilai": {}
       },
       "bucket-dosen": {
-        "Data Dosen": {},
-        "RPS": {},
-        "Materi_Pengajaran": {}
+        "Data Dosen": {
+          "Daftar_Dosen_Pengampu_2026.pdf": { __type: "file", size: 92160, ext: "PDF", date: "17 Des 2026" }
+        },
+        "RPS": {
+          "RPS_Cloud_Computing_SI.docx": { __type: "file", size: 64512, ext: "DOCX", date: "17 Des 2026" }
+        },
+        "Materi_Pengajaran": {
+          "Jadwal_Mengajar_Dosen.xlsx": { __type: "file", size: 28672, ext: "XLSX", date: "17 Des 2026" }
+        }
       },
       "bucket-materi": {
-        "Modul_Kuliah": {},
-        "Slide_Presentasi": {}
+        "Modul_Kuliah": {
+          "Modul_Pertemuan_1_Pengantar_Cloud.pdf": { __type: "file", size: 245760, ext: "PDF", date: "17 Des 2026" },
+          "Panduan_Praktikum_Cloud.docx": { __type: "file", size: 81920, ext: "DOCX", date: "17 Des 2026" }
+        },
+        "Slide_Presentasi": {
+          "Slide_Bucket_Storage_Architecture.pdf": { __type: "file", size: 184320, ext: "PDF", date: "17 Des 2026" }
+        }
       },
       "bucket-administrasi": {
-        "Surat_Menyurat": {},
-        "Jadwal_Kuliah": {}
+        "Surat_Menyurat": {
+          "Surat_Edaran_UAS_2026.pdf": { __type: "file", size: 76800, ext: "PDF", date: "17 Des 2026" },
+          "Foto_Dokumentasi_Ujian.jpg": { __type: "file", size: 153600, ext: "JPG", date: "17 Des 2026" }
+        },
+        "Jadwal_Kuliah": {
+          "Jadwal_UAS_Sistem_Informasi.xlsx": { __type: "file", size: 40960, ext: "XLSX", date: "17 Des 2026" }
+        }
       },
       "bucket-arsip": {
-        "Arsip_2025": {},
-        "Arsip_2026": {}
+        "Arsip_2025": {
+          "Arsip_Nilai_2025.xlsx": { __type: "file", size: 51200, ext: "XLSX", date: "17 Des 2026" }
+        },
+        "Arsip_2026": {
+          "Berita_Acara_Ujian_2026.docx": { __type: "file", size: 46080, ext: "DOCX", date: "17 Des 2026" },
+          "SK_Akademik_2026.pdf": { __type: "file", size: 112640, ext: "PDF", date: "17 Des 2026" }
+        }
       }
     };
 
-    const STORAGE_KEY = "cloud_bucket_storage_uas_v1";
+    const STORAGE_KEY = "cloud_bucket_storage_uas_v2";
     let data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || DEFAULT_BUCKETS;
     let currentBucket = Object.keys(data)[0] || null;
-    let currentPath = []; // array of folder names
+    let currentPath = [];
 
     function saveData() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -271,7 +298,6 @@
 
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
 
-      // Mode Pencarian Global dalam Bucket
       if (query) {
         const results = [];
         searchRecursive(data[currentBucket], query, "", results);
@@ -300,7 +326,6 @@
         return;
       }
 
-      // Mode Normal (Folder Saat Ini)
       const node = getCurrentNode();
       const keys = Object.keys(node || {});
       if (keys.length === 0) {
@@ -308,7 +333,6 @@
         return;
       }
 
-      // Urutkan folder di atas, file di bawah
       keys.sort((a, b) => {
         const aFile = node[a] && node[a].__type === "file";
         const bFile = node[b] && node[b].__type === "file";
@@ -416,7 +440,6 @@
       renderAll();
     }
 
-    // Drag & Drop Events
     const dropzone = document.getElementById("dropzone");
     ["dragenter", "dragover"].forEach(evt => {
       dropzone.addEventListener(evt, e => {
@@ -434,7 +457,6 @@
       handleFiles(e.dataTransfer.files);
     });
 
-    // Init
     renderAll();
   </script>
 </body>
